@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
+    "@vercel/functions": "3.12.1",
+    "rate-limiter-flexible": "11.6.2",
+    "redis": "6.4.0"
+  }
+}
