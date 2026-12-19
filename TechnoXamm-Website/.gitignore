@@ -1,3 +1,5 @@
+# Never commit API keys: they go in Vercel → Settings → Environment Variables, or .env.local for testing.
+.env*
+!.env.example
 node_modules/
-.env.local
 .vercel/
