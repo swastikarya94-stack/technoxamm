@@ -220,7 +220,8 @@
 
   // Anonymous usage events (api/event.js). Best effort: a lost event must never break the chat.
   function track(type, data = {}) {
-    const body = new Blob([JSON.stringify({ type, sid, ...data })], { type: 'application/json' });
+    // text/plain lets the event go to the API on another origin without a CORS preflight.
+    const body = new Blob([JSON.stringify({ type, sid, ...data })], { type: 'text/plain' });
     try {
       if (navigator.sendBeacon?.(EVENT_URL, body)) return;
     } catch {

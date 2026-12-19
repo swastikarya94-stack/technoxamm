@@ -14,7 +14,7 @@ import { buildContextMessage } from './_lib/context.js';
 import { presentationTools, enrichCourses, sanitizeSuggestions } from './_lib/presentation.js';
 import { cleanTurns } from './_lib/turns.js';
 import { ipAddress } from '@vercel/functions';
-import { json, isSameOrigin } from './_lib/http.js';
+import { json, isAllowedOrigin, withCors, preflight } from './_lib/http.js';
 import { createChatLimiter, waitBeforeMessage, describeWait } from './_lib/limiter.js';
 import { createOpenAIProvider } from './_lib/providers/openai.js';
 import { createAnthropicProvider } from './_lib/providers/anthropic.js';
@@ -112,8 +112,9 @@ async function answer({ turns, context, site, signal, send }) {
 }
 
 async function handle(request) {
+  if (request.method === 'OPTIONS') return preflight(request);
   if (request.method !== 'POST') return json(405, { error: 'Use POST.' });
-  if (!isSameOrigin(request)) return json(403, { error: 'Not allowed.' });
+  if (!isAllowedOrigin(request)) return json(403, { error: 'Not allowed.' });
 
   const wait = await waitBeforeMessage(limiter, ipAddress(request) ?? 'unknown');
   if (wait) {
@@ -169,7 +170,7 @@ async function handle(request) {
 export default {
   async fetch(request) {
     try {
-      return await handle(request);
+      return withCors(request, await handle(request));
     } catch (err) {
       console.error('assistant: request failed', err);
       return json(500, { error: UNAVAILABLE });
