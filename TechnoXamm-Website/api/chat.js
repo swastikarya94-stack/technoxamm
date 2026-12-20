@@ -23,6 +23,17 @@ import { ProviderError } from './_lib/providers/errors.js';
 const UPSTREAM_TIMEOUT_MS = 30_000; // time allowed for the whole answer
 const UNAVAILABLE = 'The assistant is not available right now.';
 
+// Providers that speak the OpenAI Chat Completions format, picked with AI_PROVIDER; any AI_* variable
+// overrides its preset. Set AI_REASONING_EFFORT empty for a provider that rejects the parameter.
+const OPENAI_FORMAT_PRESETS = {
+  // DeepSeek defaults to thinking mode; 'none' turns it off for fast replies.
+  deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', reasoningEffort: 'none', maxOutputTokens: 700 },
+  // Google Gemini (aistudio.google.com/docs/openai), free tier with a key from aistudio.google.com/apikey;
+  // Google may use free-tier chats to improve its products. Gemini 3 models can't turn thinking off:
+  // 'low' is the lowest effort the docs map for it. gemini-3.5-flash-lite was picked on 2026-12-20: the bigger free Flash models returned 503 overloaded or timed out.
+  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low', maxOutputTokens: 4000 },
+};
+
 function createProvider(env) {
   if (env.AI_PROVIDER === 'anthropic') {
     if (!env.ANTHROPIC_API_KEY) return null;
@@ -38,15 +49,14 @@ function createProvider(env) {
     });
   }
   if (!env.AI_API_KEY) return null;
+  const preset = OPENAI_FORMAT_PRESETS[env.AI_PROVIDER] ?? OPENAI_FORMAT_PRESETS.gemini; // the free tier by default
   return createOpenAIProvider({
     apiKey: env.AI_API_KEY,
-    baseUrl: (env.AI_BASE_URL ?? 'https://api.deepseek.com').replace(/\/+$/, ''),
-    model: env.AI_MODEL ?? 'deepseek-flash',
-    // DeepSeek defaults to thinking mode; 'none' turns it off for fast replies. Set it empty for
-    // providers that reject the parameter.
-    reasoningEffort: env.AI_REASONING_EFFORT ?? 'none',
+    baseUrl: (env.AI_BASE_URL ?? preset.baseUrl).replace(/\/+$/, ''),
+    model: env.AI_MODEL ?? preset.model,
+    reasoningEffort: env.AI_REASONING_EFFORT ?? preset.reasoningEffort,
     temperature: env.AI_TEMPERATURE ?? '0.3',
-    maxOutputTokens: 700, // a short answer plus the cards and chips
+    maxOutputTokens: preset.maxOutputTokens,
   });
 }
 
