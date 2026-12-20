@@ -75,7 +75,12 @@ export function createOpenAIProvider(config) {
       });
       if (!res.ok || !res.body) throw new ProviderError(res.status, (await res.text().catch(() => '')).slice(0, 500));
 
-      const calls = new Map(); // index → { id, name, args }
+      // Tool-call pieces are grouped by their index. Gemini leaves the index out and sends each call
+      // whole, so, as in the Vercel AI SDK's streaming tool-call tracker, a piece that carries a
+      // function name starts a new call and one without continues the last call.
+      const calls = new Map(); // key → { id, name, args }
+      let lastKey;
+      let usage; // some providers repeat the running usage on every chunk; the last one is the total
       for await (const data of serverSentData(res.body)) {
         let event;
         try {
@@ -84,21 +89,23 @@ export function createOpenAIProvider(config) {
           console.error('assistant: unreadable stream line', data.slice(0, 200));
           continue;
         }
-        if (event.usage) {
-          const u = event.usage;
-          yield { type: 'usage', input: u.prompt_tokens ?? 0, cached: u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0, output: u.completion_tokens ?? 0 };
-        }
+        if (event.usage) usage = event.usage;
         const delta = event.choices?.[0]?.delta;
         if (delta?.content) yield { type: 'text', text: delta.content };
         for (const part of delta?.tool_calls ?? []) {
-          const call = calls.get(part.index) ?? { id: '', name: '', args: '' };
+          const key = part.index ?? (part.function?.name || lastKey === undefined ? `call-${calls.size}` : lastKey);
+          const call = calls.get(key) ?? { id: '', name: '', args: '' };
           if (part.id) call.id = part.id;
           if (part.function?.name) call.name += part.function.name;
           if (part.function?.arguments) call.args += part.function.arguments;
-          calls.set(part.index, call);
+          calls.set(key, call);
+          lastKey = key;
         }
       }
-      for (const call of [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c)) {
+      if (usage) {
+        yield { type: 'usage', input: usage.prompt_tokens ?? 0, cached: usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0, output: usage.completion_tokens ?? 0 };
+      }
+      for (const call of calls.values()) { // insertion order: the order the calls arrived
         yield { type: 'tool', id: call.id, name: call.name, args: call.args };
       }
     },
